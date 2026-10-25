@@ -43,13 +43,6 @@
     "screws": { "label": "Screws Pack (+£2.00)", "perPlate": 200 },
     "none":   { "label": "Not Required",         "perPlate": 0 }
   },
-  "logoColours": {
-    "black": "Black",
-    "white": "White",
-    "red": "Red",
-    "blue": "Blue",
-    "gold": "Gold"
-  },
   "collection": {
     "address": "The Plate Shop, Grape Mill, Holden Fold Lane, Oldham, OL2 5LW"
   },

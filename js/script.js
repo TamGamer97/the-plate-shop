@@ -113,8 +113,7 @@ function formatBasketOptions(item) {
         plateType: formatBasketLabel('plateType', opts.plateType || 'legal'),
         tint: formatBasketLabel('tint', opts.tint || 'none'),
         set: formatBasketLabel('quantityType', opts.quantityType),
-        fixing: formatBasketLabel('fixingKit', opts.fixingKit),
-        logo: formatBasketLabel('colour', opts.logoColour)
+        fixing: formatBasketLabel('fixingKit', opts.fixingKit)
     };
 }
 
@@ -653,8 +652,7 @@ function initProductPage() {
             options: {
                 ...options,
                 customSize: customSizeInput.value.trim(),
-                request: document.getElementById('productRequest').value.trim(),
-                logoColour: document.getElementById('productLogoColour').value
+                request: document.getElementById('productRequest').value.trim()
             },
             unitPrice: calc.total
         };
@@ -807,7 +805,6 @@ function initBasketPage() {
                     <div><dt>Tint</dt><dd>${labels.tint}</dd></div>
                     <div><dt>Set</dt><dd>${labels.set}</dd></div>
                     <div><dt>Fixing</dt><dd>${labels.fixing}</dd></div>
-                    <div><dt>Logo colour</dt><dd>${labels.logo}</dd></div>
                 </dl>
                 ${item.options?.request ? `<p class="basket-item-request"><strong>Special request:</strong> ${escapeHTML(item.options.request)}</p>` : ''}
                 <div class="basket-item-footer">

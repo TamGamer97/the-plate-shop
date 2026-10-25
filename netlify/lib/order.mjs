@@ -53,7 +53,6 @@ function validateItem(item) {
         tint: o.tint || 'none',
         request: clean(o.request, 300),
         fixingKit: o.fixingKit,
-        logoColour: o.logoColour,
         customSize: clean(o.customSize, 40),
     };
     if (!catalog.quantityTypes[opts.quantityType]) throw new OrderError(`Please choose how many plates for ${plate.name}.`);
@@ -72,7 +71,6 @@ function validateItem(item) {
         throw new OrderError(`Tinted plates are show plates only. Please choose Show Plate for ${plate.name}.`);
     }
     if (!catalog.fixingKits[opts.fixingKit]) throw new OrderError(`Invalid fixing kit for ${plate.name}.`);
-    if (!catalog.logoColours[opts.logoColour]) throw new OrderError(`Invalid logo colour for ${plate.name}.`);
     if (sides.some((side) => opts.sizes[side] === 'custom') && !opts.customSize) {
         throw new OrderError(`Please enter the custom size for ${plate.name}.`);
     }
@@ -157,7 +155,6 @@ export function describeItem(item) {
         catalog.tints[opts.tint].label,
         catalog.borders[opts.border].label,
         catalog.fixingKits[opts.fixingKit].label,
-        `Logo: ${catalog.logoColours[opts.logoColour]}`,
     ].join(' | ');
 }
 
