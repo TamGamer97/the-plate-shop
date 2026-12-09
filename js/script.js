@@ -295,17 +295,13 @@ function repriceBasket() {
     setBasket(basket);
 }
 
-// Mirrors normalisePostcode() / deliveryPrice() in netlify/lib/order.mjs
+// Mirrors normalisePostcode() in netlify/lib/order.mjs
 function normalisePostcode(value) {
     const compact = String(value || '').toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$/.test(compact)) return '';
     return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
 }
 
-function deliveryPriceFor(postcode) {
-    const district = postcode.split(' ')[0];
-    return PRICES.delivery.freePostcodeDistricts.includes(district) ? 0 : PRICES.delivery.price;
-}
 
 function normaliseRegistration(value) {
     return String(value || '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -692,6 +688,39 @@ function initBasketPage() {
     const postcodeInput = document.getElementById('checkoutPostcode');
     const postcodeHint = document.getElementById('checkoutPostcodeHint');
     let previousItemIds = new Set();
+    // Latest delivery quote from /api/delivery-quote: { postcode, amount, miles, found, pending, failed }
+    let deliveryQuote = null;
+    let quoteTimer = null;
+
+    function quoteFor(postcode) {
+        return deliveryQuote && deliveryQuote.postcode === postcode ? deliveryQuote : null;
+    }
+
+    // Ask the server how far the postcode is from the shop (debounced while typing)
+    function requestDeliveryQuote() {
+        const postcode = normalisePostcode(postcodeInput.value);
+        if (!postcode || quoteFor(postcode)) {
+            renderTotals();
+            return;
+        }
+        deliveryQuote = { postcode, pending: true };
+        renderTotals();
+        clearTimeout(quoteTimer);
+        quoteTimer = setTimeout(async () => {
+            let next;
+            try {
+                const res = await fetch(`/api/delivery-quote?postcode=${encodeURIComponent(postcode)}`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error);
+                next = { postcode, amount: data.amount, miles: data.miles, found: data.found };
+            } catch (error) {
+                next = { postcode, failed: true };
+            }
+            // Ignore the answer if the postcode was changed while we waited
+            if (quoteFor(postcode)) deliveryQuote = next;
+            renderTotals();
+        }, 400);
+    }
 
     function selectedFulfilment() {
         return checkoutForm.querySelector('input[name="fulfilment"]:checked')?.value || 'collection';
@@ -704,11 +733,13 @@ function initBasketPage() {
         const isDelivery = selectedFulfilment() === 'delivery';
         const fitting = !isDelivery && fittingInput.checked ? plateCount * PRICES.fittingPerPlate / 100 : 0;
         const postcode = normalisePostcode(postcodeInput.value);
-        // Until a valid postcode is entered, assume the standard delivery charge
+        const quote = postcode ? quoteFor(postcode) : null;
+        // Until we know the distance, show the standard delivery charge
+        const known = quote && !quote.pending && !quote.failed;
         const delivery = isDelivery && items.length
-            ? (postcode ? deliveryPriceFor(postcode) : PRICES.delivery.price) / 100
+            ? (known ? quote.amount : PRICES.delivery.price) / 100
             : 0;
-        return { itemCount, plateCount, subtotal, fitting, delivery, postcode, total: subtotal + fitting + delivery };
+        return { itemCount, plateCount, subtotal, fitting, delivery, postcode, quote, total: subtotal + fitting + delivery };
     }
 
     // Show only the fields that apply to collection or delivery, then refresh the totals
@@ -728,19 +759,28 @@ function initBasketPage() {
         fittingLine.hidden = !totals.fitting;
         fittingTotalNode.textContent = `${formatGBP(totals.fitting)}`;
         const isDelivery = selectedFulfilment() === 'delivery';
-        const freeDelivery = isDelivery && totals.postcode && totals.delivery === 0;
+        const { quote } = totals;
+        const radius = PRICES.delivery.freeRadiusMiles;
+        const price = formatGBP(PRICES.delivery.price / 100);
+        const freeDelivery = isDelivery && quote && quote.found && quote.amount === 0;
         deliveryLabelNode.textContent = isDelivery
-            ? (freeDelivery ? `Delivery (${PRICES.delivery.freeAreaName}, same/next day)` : 'Delivery (2–3 days)')
+            ? (freeDelivery ? `Delivery (within ${radius} miles, same/next day)` : 'Delivery (2–3 days)')
             : 'Click & Collect';
         deliveryTotalNode.textContent = isDelivery && totals.delivery ? formatGBP(totals.delivery) : 'Free';
         if (!isDelivery || !postcodeInput.value.trim()) {
             postcodeHint.textContent = '';
         } else if (!totals.postcode) {
             postcodeHint.textContent = 'Enter a full UK postcode to check delivery.';
+        } else if (!quote || quote.pending) {
+            postcodeHint.textContent = 'Checking your distance from us…';
+        } else if (quote.failed || quote.found === null) {
+            postcodeHint.textContent = `We couldn't check the distance just now, so delivery shows as ${price}. Please try again in a moment.`;
+        } else if (quote.found === false) {
+            postcodeHint.textContent = `We couldn't find ${totals.postcode}, so delivery is ${price} (2–3 days). Please check the postcode.`;
+        } else if (freeDelivery) {
+            postcodeHint.textContent = `Free same-day or next-day delivery: ${totals.postcode} is ${quote.miles} miles from us.`;
         } else {
-            postcodeHint.textContent = freeDelivery
-                ? `Free same-day or next-day delivery to ${totals.postcode}.`
-                : `Delivery to ${totals.postcode} is ${formatGBP(PRICES.delivery.price / 100)} and takes 2–3 days.`;
+            postcodeHint.textContent = `${totals.postcode} is ${quote.miles} miles from us, so delivery is ${price} (2–3 days). Free delivery is within ${radius} miles.`;
         }
         totalNode.textContent = formatGBP(totals.total);
         return totals;
@@ -865,7 +905,7 @@ function initBasketPage() {
         refreshCartUI();
     });
 
-    postcodeInput.addEventListener('input', renderTotals);
+    postcodeInput.addEventListener('input', requestDeliveryQuote);
 
     checkoutForm.addEventListener('change', event => {
         if (['fulfilment', 'fitting'].includes(event.target.name)) syncFulfilment();

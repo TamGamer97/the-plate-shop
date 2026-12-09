@@ -51,7 +51,7 @@
     "price": 999,
     "minDays": 2,
     "maxDays": 3,
-    "freeAreaName": "Oldham",
-    "freePostcodeDistricts": ["OL1", "OL2", "OL3", "OL4", "OL8", "OL9", "M35"]
+    "freeRadiusMiles": 3,
+    "shop": { "postcode": "OL2 5LW", "latitude": 53.562992, "longitude": -2.128213 }
   }
 }

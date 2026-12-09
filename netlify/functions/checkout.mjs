@@ -1,6 +1,6 @@
 // POST /api/checkout -> creates a Stripe Checkout Session and returns its URL.
 import Stripe from 'stripe';
-import { catalog, validateOrder, describeItem, OrderError } from '../lib/order.mjs';
+import { catalog, validateOrder, describeItem, deliveryQuote, OrderError } from '../lib/order.mjs';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
@@ -22,6 +22,10 @@ export default async (req) => {
         if (err instanceof OrderError) return Response.json({ error: err.message }, { status: 400 });
         throw err;
     }
+
+    // Delivery price depends on distance from the shop, worked out here so it can't be changed in the browser
+    const quote = order.fulfilment === 'delivery' ? await deliveryQuote(order.customer.postcode) : null;
+    order.deliveryAmount = quote ? quote.amount : 0;
 
     const lineItems = order.items.map((item) => ({
         quantity: item.quantity,
@@ -70,9 +74,10 @@ export default async (req) => {
     };
     if (order.fulfilment === 'delivery') {
         metadata.address = `${customer.address}, ${customer.postcode}`;
+        const distance = quote.miles != null ? `${quote.miles} miles` : 'distance unknown';
         metadata.delivery = order.deliveryAmount
-            ? `£${(order.deliveryAmount / 100).toFixed(2)}`
-            : `free (${catalog.delivery.freeAreaName}, same/next day)`;
+            ? `£${(order.deliveryAmount / 100).toFixed(2)} (${distance})`
+            : `free (${distance}, same/next day)`;
     }
     if (order.notes) metadata.notes = order.notes;
     order.items.forEach((item, i) => {

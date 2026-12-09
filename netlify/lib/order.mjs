@@ -18,10 +18,35 @@ export function normalisePostcode(value) {
     return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
 }
 
-// Delivery is free inside the postcode districts listed in data/catalog.json
-export function deliveryPrice(postcode) {
-    const district = postcode.split(' ')[0];
-    return catalog.delivery.freePostcodeDistricts.includes(district) ? 0 : catalog.delivery.price;
+// Straight-line distance between two points, in miles
+function distanceMiles(a, b) {
+    const rad = (deg) => (deg * Math.PI) / 180;
+    const dLat = rad(b.latitude - a.latitude);
+    const dLng = rad(b.longitude - a.longitude);
+    const h = Math.sin(dLat / 2) ** 2
+        + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+    return 2 * 3958.8 * Math.asin(Math.sqrt(h));
+}
+
+// Delivery is free within freeRadiusMiles of the shop (data/catalog.json).
+// The postcode is located with postcodes.io, a free public API built on ONS/Ordnance Survey data.
+// If it can't be found or the lookup fails, the standard delivery charge applies.
+// Returns { amount, miles, found } where found is true, false (unknown postcode) or null (lookup failed).
+export async function deliveryQuote(postcode) {
+    const { price, freeRadiusMiles, shop } = catalog.delivery;
+    try {
+        const res = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(postcode)}`, {
+            signal: AbortSignal.timeout(4000),
+        });
+        if (res.status === 404) return { amount: price, miles: null, found: false };
+        if (!res.ok) return { amount: price, miles: null, found: null };
+        const { result } = await res.json();
+        if (result?.latitude == null) return { amount: price, miles: null, found: false };
+        const miles = distanceMiles(shop, result);
+        return { amount: miles <= freeRadiusMiles ? 0 : price, miles: Math.round(miles * 10) / 10, found: true };
+    } catch (err) {
+        return { amount: price, miles: null, found: null };
+    }
 }
 
 function clean(value, max) {
@@ -96,7 +121,7 @@ function validateItem(item) {
     };
 }
 
-// Returns a validated order: { items, fulfilment, deliveryAmount, fitting, plateCount, customer, notes }
+// Returns a validated order: { items, fulfilment, fitting, plateCount, customer, notes }
 export function validateOrder(body) {
     if (!body || typeof body !== 'object') throw new OrderError('Invalid request.');
 
@@ -133,7 +158,6 @@ export function validateOrder(body) {
     return {
         items: validated,
         fulfilment,
-        deliveryAmount: fulfilment === 'delivery' ? deliveryPrice(customer.postcode) : 0,
         fitting: Boolean(fitting),
         plateCount,
         customer,
